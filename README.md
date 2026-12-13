@@ -46,3 +46,7 @@ SPICE unit multiplier is supported when typing in the coordinates.
 - Drag a point to move the point.
 - Scroll to zoom in and out.
 - Drag the canvas to move the canvas.
+
+## Links
+
+- If you are using Ngspice or KiCad for simulation, [my blog](https://light655.github.io/Blog/pwl_editor.html) demonstrates how to include the PWL waveform saved by the PWL editor as a PWL current or voltage source.
