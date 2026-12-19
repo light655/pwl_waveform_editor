@@ -18,6 +18,7 @@ import pyqtgraph as pg
 
 from core.pwl_model import sciparse, sciprint, sciformat, sciformat_distinct, PWLWaveform
 from ui.draggable_nodes import DraggableNode
+from ui.fixed_view_box import FixedScaleViewBox
 
 # A dragged point may get this many orders of magnitude (powers of ten) closer
 # to a neighbour than the visible x span.
@@ -38,7 +39,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central_widget)
 
         # Plotting area
-        self.plot_widget = pg.PlotWidget()
+        self.plot_widget = pg.PlotWidget(viewBox=FixedScaleViewBox())
         self.plot_widget.setBackground('w')
         self.plot_item = self.plot_widget.getPlotItem()
         self.plot_item.showGrid(x=True, y=True, alpha=0.3)

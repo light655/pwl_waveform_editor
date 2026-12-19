@@ -5,7 +5,9 @@ import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+from PySide6.QtCore import Qt, QPointF
 from PySide6.QtWidgets import QApplication
+import pyqtgraph as pg
 
 from core.pwl_model import sciformat, sciprint
 from ui.main_window import MainWindow
@@ -158,6 +160,57 @@ class TestCoordinateBox(unittest.TestCase):
         self.assertEqual(w.coord_box.text(), "X: 1.5, Y: 500m")
         w.unit_checkbox.setChecked(False)
         self.assertEqual(w.coord_box.text(), "X: 1.5, Y: 0.5")
+
+
+class _StubMouseEvent:
+    """Just enough of a pyqtgraph mouse event for the ViewBox handlers."""
+    def __init__(self, button=Qt.RightButton):
+        self._button = button
+        self.accepted = None
+
+    def delta(self): return 120
+    def pos(self): return QPointF(100, 100)
+    def button(self): return self._button
+    def accept(self): self.accepted = True
+    def ignore(self): self.accepted = False
+
+
+class TestMouseScalingDisabled(unittest.TestCase):
+    def test_wheel_does_not_zoom(self):
+        w = MainWindow()
+        vb = w.plot_item.vb
+        before = vb.viewRange()
+        ev = _StubMouseEvent()
+        vb.wheelEvent(ev)
+        self.assertTrue(ev.accepted)
+        self.assertEqual(vb.viewRange(), before)
+
+    def test_wheel_over_an_axis_does_not_zoom(self):
+        w = MainWindow()
+        vb = w.plot_item.vb
+        before = vb.viewRange()
+        for axis in (0, 1):
+            vb.wheelEvent(_StubMouseEvent(), axis=axis)
+        self.assertEqual(vb.viewRange(), before)
+
+    def test_right_drag_does_not_rescale(self):
+        w = MainWindow()
+        vb = w.plot_item.vb
+        before = vb.viewRange()
+        for axis in (None, 0, 1):
+            ev = _StubMouseEvent(Qt.RightButton)
+            vb.mouseDragEvent(ev, axis=axis)
+            self.assertTrue(ev.accepted)
+        self.assertEqual(vb.viewRange(), before)
+
+    def test_control_stock_viewbox_does_zoom_with_the_same_event(self):
+        """Guards the tests above: the stub really would zoom a normal ViewBox."""
+        vb = pg.ViewBox()
+        vb.setXRange(0, 1, padding=0)
+        vb.resize(600, 400)
+        before = vb.viewRange()
+        vb.wheelEvent(_StubMouseEvent())
+        self.assertNotEqual(vb.viewRange(), before)
 
 
 if __name__ == "__main__":
