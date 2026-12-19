@@ -307,6 +307,7 @@ class AddPointDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Add Point")
+        self.setMinimumWidth(300)
         layout = QVBoxLayout(self)
 
         # Input fields for x and y coordinates
@@ -346,6 +347,7 @@ class MovePointDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Move Point")
+        self.setMinimumWidth(300)
         layout = QVBoxLayout(self)
 
         # Input fields for x and y coordinates
