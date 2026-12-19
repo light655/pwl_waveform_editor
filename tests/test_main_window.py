@@ -1,5 +1,6 @@
 import os
 import sys
+import tempfile
 import time
 import unittest
 from unittest import mock
@@ -156,13 +157,26 @@ class TestCoordinateBox(unittest.TestCase):
         self.assertNotEqual(a, b)
         self.assertIn("1.0000001", b)
 
-    def test_updates_while_dragging_and_without_multipliers(self):
+    def test_updates_while_dragging(self):
         w = self.make_window([0, 1, 2], [0, 1, 0])
         w.select_point(1)
         w.points[1].positionChanged.emit(1, 1.5, 0.5)
         self.assertEqual(w.coord_box.text(), "X: 1.5, Y: 500m")
+
+    def test_export_is_plain_by_default_and_checkbox_opts_in(self):
+        w = self.make_window([0, 1e-7], [0, 0.01])
+        self.assertFalse(w.unit_checkbox.isChecked())
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "w.pwl")
+            for checked, expected in [(False, "0,0\n1e-07,0.01\n"), (True, "0,0\n100n,10m\n")]:
+                w.unit_checkbox.setChecked(checked)
+                w.waveform.export_waveform(path)
+                with open(path) as f:
+                    self.assertEqual(f.read(), expected)
+        # The on-screen label keeps multipliers either way.
         w.unit_checkbox.setChecked(False)
-        self.assertEqual(w.coord_box.text(), "X: 1.5, Y: 0.5")
+        w.select_point(1)
+        self.assertEqual(w.coord_box.text(), "X: 100n, Y: 10m")
 
 
 class _StubMouseEvent:

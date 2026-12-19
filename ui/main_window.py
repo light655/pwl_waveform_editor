@@ -50,10 +50,12 @@ class MainWindow(QMainWindow):
         # options and status bar
         bottom_layout = QHBoxLayout()
 
-        # Checkbox for toggling unit multipliers
-        self.unit_checkbox = QCheckBox("Use Unit Multipliers")
+        # Export format: plain numbers unless ticked
+        self.unit_checkbox = QCheckBox("Export with unit multipliers")
         self.unit_checkbox.setCheckable(True)
-        self.unit_checkbox.setChecked(True)
+        self.unit_checkbox.setChecked(False)
+        self.unit_checkbox.setToolTip(
+            "e.g. 100n instead of 1e-07. ngspice 44.2 (KiCad 9) filesource misreads these.")
         self.unit_checkbox.stateChanged.connect(self.toggle_unit_multipliers)
         bottom_layout.addWidget(self.unit_checkbox)
         bottom_layout.addStretch()
@@ -135,13 +137,8 @@ class MainWindow(QMainWindow):
                 node.setBrush(pg.mkBrush(255, 80, 80, 230))
 
     def toggle_unit_multipliers(self):
-        """Toggle the use of unit multipliers for displaying coordinates."""
+        """Choose whether exported files use unit multipliers."""
         self.waveform.use_unit_multipliers = self.unit_checkbox.isChecked()
-
-        if self.selected_index is not None and 0 <= self.selected_index < len(self.waveform.node_x):
-            x = self.waveform.node_x[self.selected_index]
-            y = self.waveform.node_y[self.selected_index]
-            self.print_coordinates(x, y)
 
     def print_coordinates(self, x, y):
         """Show the selected point's coordinates.
@@ -154,9 +151,8 @@ class MainWindow(QMainWindow):
         neighbours = []
         if i is not None and 0 <= i < len(xs):
             neighbours = [xs[j] for j in (i - 1, i + 1) if 0 <= j < len(xs)]
-        use_mult = self.waveform.use_unit_multipliers
-        x_text = sciformat_distinct(x, neighbours, use_mult)
-        y_text = sciformat(y, use_mult, 6)
+        x_text = sciformat_distinct(x, neighbours)
+        y_text = sciformat(y, digits=6)
         self.coord_box.setText(f"X: {x_text}, Y: {y_text}")
 
     def redraw_index(self, index, x, y):

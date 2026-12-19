@@ -106,7 +106,10 @@ class PWLWaveform:
         # Initialize points for the piecewise linear waveform
         self.node_x = [0.0]
         self.node_y = [0.0]
-        self.use_unit_multipliers = True  # Default to using unit multipliers
+        # Only affects exported files. Off by default: ngspice 44.2's
+        # filesource (used by KiCad 9) misreads suffixes without any error,
+        # while plain numbers were also read correctly by ngspice 47.
+        self.use_unit_multipliers = False
 
     @staticmethod
     def _same_x(a, b):

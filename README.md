@@ -6,6 +6,10 @@ The points on the PWL waveform can be dragged around or moved to specified coord
 The waveform can be saved in a CSV file.
 SPICE unit multiplier prefix is supported.
 
+Exported files use plain numbers (for example `1e-07`) by default.
+Tick "Export with unit multipliers" to write `100n` instead, but only for simulators that read them in data files:
+ngspice 44.2's `filesource` (used by KiCad 9) silently produces a wrong waveform, while ngspice 47 (KiCad 10) reads them.
+
 ## Setup from source code
 
 Clone the repository.
