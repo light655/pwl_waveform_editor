@@ -1,12 +1,14 @@
 import os
 import sys
+import time
 import unittest
 from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from PySide6.QtCore import Qt, QPointF
+from PySide6.QtCore import Qt, QEvent, QPoint, QPointF
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 import pyqtgraph as pg
 
@@ -239,6 +241,74 @@ class TestMouseScaling(unittest.TestCase):
         before = vb.viewRange()
         vb.wheelEvent(_StubMouseEvent())
         self.assertNotEqual(vb.viewRange(), before)
+
+
+class TestRealMouseDrag(unittest.TestCase):
+    """Drive the plot with real Qt mouse events rather than emitting signals."""
+
+    def make_window(self):
+        w = MainWindow()
+        w.resize(900, 600)
+        w.show()
+        _app.processEvents()
+        w.waveform.add_point(1, 1)
+        w.redraw_all()
+        _app.processEvents()
+        self.addCleanup(w.close)
+        return w
+
+    def drag_end_point(self, w):
+        vb, pw = w.plot_item.vb, w.plot_widget
+        start = pw.mapFromScene(vb.mapViewToScene(
+            QPointF(w.waveform.node_x[1], w.waveform.node_y[1])))
+
+        def send(kind, pos, button, buttons):
+            event = QMouseEvent(kind, QPointF(pos), QPointF(pw.viewport().mapToGlobal(pos)),
+                                button, buttons, Qt.NoModifier)
+            QApplication.sendEvent(pw.viewport(), event)
+            _app.processEvents()
+            time.sleep(0.02)   # pyqtgraph rate-limits mouse moves
+
+        send(QEvent.MouseMove, start, Qt.NoButton, Qt.NoButton)
+        send(QEvent.MouseButtonPress, start, Qt.LeftButton, Qt.LeftButton)
+        for step in range(1, 6):
+            end = start + QPoint(-15 * step, 8 * step)
+            send(QEvent.MouseMove, end, Qt.NoButton, Qt.LeftButton)
+        send(QEvent.MouseButtonRelease, end, Qt.LeftButton, Qt.NoButton)
+
+    def assert_point_moved_and_view_did_not(self, w):
+        before = w.plot_item.vb.viewRange()
+        self.drag_end_point(w)
+        self.assertLess(w.waveform.node_x[1], 0.95)
+        self.assertEqual(w.plot_item.vb.viewRange(), before)
+
+    def test_drag_moves_the_point_not_the_view(self):
+        self.assert_point_moved_and_view_did_not(self.make_window())
+
+    def test_drag_after_pressing_auto_button(self):
+        w = self.make_window()
+        w.plot_item.autoBtnClicked()
+        _app.processEvents()   # let the view redraw before aiming at the point
+        self.assert_point_moved_and_view_did_not(w)
+
+    def test_auto_button_still_fits_the_data_once(self):
+        w = self.make_window()
+        w.plot_item.setXRange(10, 20, padding=0)
+        w.plot_item.autoBtnClicked()
+        (x_min, x_max), _ = w.plot_item.vb.viewRange()
+        self.assertTrue(x_min <= 0 and x_max >= 1, (x_min, x_max))
+        self.assertEqual(w.plot_item.vb.state["autoRange"], [False, False])
+
+    def test_auto_on_one_axis_leaves_the_other_alone(self):
+        w = self.make_window()
+        vb = w.plot_item.vb
+        w.plot_item.setXRange(10, 20, padding=0)
+        w.plot_item.setYRange(10, 20, padding=0)
+        vb.enableAutoRange(vb.YAxis, True)
+        x_range, (y_min, y_max) = vb.viewRange()
+        self.assertEqual(x_range, [10, 20])
+        self.assertTrue(y_min <= 0 and y_max >= 1, (y_min, y_max))
+        self.assertEqual(vb.state["autoRange"], [False, False])
 
 
 if __name__ == "__main__":
