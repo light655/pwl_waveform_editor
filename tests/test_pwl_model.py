@@ -462,6 +462,16 @@ class TestInputEdgeCases(unittest.TestCase):
         self.assertEqual((waveform.node_x, waveform.node_y), ([0.0, 1.0], [1.0, 2.0]))
 
 
+    def test_import_tolerates_non_utf8_comment(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "ansi.csv")
+            with open(path, "wb") as f:
+                f.write(b"* 1\xb5s step\n0,0\n1,1\n")
+            waveform = PWLWaveform()
+            waveform.import_waveform(path)
+        self.assertEqual(waveform.node_x, [0.0, 1.0])
+
+
 class TestExport(unittest.TestCase):
     def roundtrip(self, xs, ys, use_multipliers=True):
         w = PWLWaveform()

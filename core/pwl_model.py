@@ -203,7 +203,9 @@ class PWLWaveform:
         new_x = []
         new_y = []
         try:
-            with open(filename, 'r', encoding='utf-8-sig') as f:
+            # Undecodable bytes are replaced: harmless in a comment, and in a
+            # data line they still fail to parse, with the line number.
+            with open(filename, 'r', encoding='utf-8-sig', errors='replace') as f:
                 for lineno, line in enumerate(f, start=1):
                     line = line.strip()
                     if not line or line[0] in '*;#':
