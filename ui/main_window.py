@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -214,7 +215,7 @@ class MainWindow(QMainWindow):
                 print(f"Imported waveform from {file_path}")
 
         except Exception as e:
-            print(f"Failed to import waveform: {e}")
+            QMessageBox.warning(self, "Import failed", str(e))
 
     def export_waveform(self):
         """Export the piece wise linear waveform."""
@@ -234,11 +235,11 @@ class MainWindow(QMainWindow):
         dialog = AddPointDialog(self)
         if dialog.exec() == QDialog.Accepted:
             x, y = dialog.get_coordinates()
-            self.waveform.add_point(x, y)
-            try:
-                self.selected_index = self.waveform.node_x.index(x)
-            except ValueError:
-                pass
+            index = self.waveform.add_point(x, y)
+            if index is None:
+                QMessageBox.warning(self, "Add point", "A point already exists at that x value.")
+                return
+            self.selected_index = index
             self.redraw_all()
 
             if self.verbose:
@@ -266,15 +267,11 @@ class MainWindow(QMainWindow):
         dialog = MovePointDialog(self)
         if dialog.exec() == QDialog.Accepted:
             x, y = dialog.get_coordinates()
-            # Remove the old point
-            del self.waveform.node_x[self.selected_index]
-            del self.waveform.node_y[self.selected_index]
-            # Add the new point
-            self.waveform.add_point(x, y)
-            try:
-                self.selected_index = self.waveform.node_x.index(x)
-            except ValueError:
-                pass
+            index = self.waveform.move_point(self.selected_index, x, y)
+            if index is None:
+                QMessageBox.warning(self, "Move point", "Another point already exists at that x value.")
+                return
+            self.selected_index = index
             self.redraw_all()
             if self.verbose:
                 print(f"Moving point to ({sciprint(x)}, {sciprint(y)})")

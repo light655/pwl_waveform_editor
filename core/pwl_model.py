@@ -1,18 +1,36 @@
-def sciparse(sci_str):
-    sci_dict = {'p': 1e-12, 'n': 1e-9, 'u': 1e-6, 'm': 1e-3, '%': 1e-2, 'k': 1e3, 'M': 1e6, 'G': 1e9}
-    try:
-        sci_str = str(sci_str).strip()
-        if not sci_str:
-            raise ValueError("Empty input string")
-        if sci_str[-1].isdecimal():
-            val = float(sci_str)
-        else:
-            val = float(sci_str[:-1])
-            val *= sci_dict[sci_str[-1]]
+import bisect
+import re
 
-        return val
-    except (ValueError, KeyError, IndexError) as err:
-        raise ValueError(f"Invalid value: '{sci_str}'") from err
+
+_SCI_PREFIXES = {'f': 1e-15, 'p': 1e-12, 'n': 1e-9, 'u': 1e-6, 'm': 1e-3, '%': 1e-2,
+                 'k': 1e3, 'M': 1e6, 'G': 1e9, 'T': 1e12}
+# number, optional multiplier ("meg" in any case, or one prefix character),
+# optional trailing unit that SPICE ignores (e.g. the "s" in "10ms").
+_SCI_RE = re.compile(
+    r'^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)'
+    r'(meg|MEG|Meg|[fpnumkMGT%])?'
+    r'(?:s|S|V|A|Hz|hz|HZ)?$'
+)
+
+
+def sciparse(sci_str):
+    """Parse a number with an optional SPICE-style multiplier suffix.
+
+    Case matters for single letters as elsewhere in this app: 'm' is milli
+    and 'M' is mega. 'meg' (any case) is also mega, as in SPICE.
+    """
+    text = str(sci_str).strip()
+    if not text:
+        raise ValueError("Empty input string")
+    match = _SCI_RE.match(text)
+    if match is None:
+        raise ValueError(f"Invalid value: '{text}'")
+    number, prefix = match.groups()
+    if prefix is None:
+        return float(number)
+    if prefix.lower() == 'meg':
+        return float(number) * 1e6
+    return float(number) * _SCI_PREFIXES[prefix]
 
 
 def sciprint(val):
@@ -42,31 +60,41 @@ class PWLWaveform:
         self.node_y = [0.0]
         self.use_unit_multipliers = True  # Default to using unit multipliers
 
+    def _is_duplicate_x(self, x, ignore_index=None):
+        """True if x coincides with an existing point (other than ignore_index)."""
+        xs = [v for i, v in enumerate(self.node_x) if i != ignore_index]
+        if not xs:
+            return False
+        x_range = self.node_x[-1] - self.node_x[0]
+        tol = 1e-6 * x_range
+        return any(abs(v - x) <= tol for v in xs)
+
     def add_point(self, x, y):
-        """Add a new point to the waveform."""
+        """Add a new point, keeping x sorted.
 
-        # Avoid adding duplicated x-values
-        if len(self.node_x) > 1:
-            x_range = self.node_x[-1] - self.node_x[0]
+        Returns the index of the new point, or None if a point already
+        exists at that x (the waveform is left unchanged).
+        """
+        if self._is_duplicate_x(x):
+            return None
+        index = bisect.bisect_left(self.node_x, x)
+        self.node_x.insert(index, x)
+        self.node_y.insert(index, y)
+        return index
 
-            for existing_x in self.node_x:
-                if abs(existing_x - x) < (1e-6 * x_range):
-                    print(f"Point at x={x} already exists. Skipping addition.")
-                    return
+    def move_point(self, index, new_x, new_y):
+        """Move a point to new coordinates, keeping x sorted.
 
-        # Inserting the point at the correct position to maintain sorted order
-        if len(self.node_x) == 0 or x < self.node_x[0]:
-            self.node_x.insert(0, x)
-            self.node_y.insert(0, y)
-        elif x > self.node_x[-1]:
-            self.node_x.append(x)
-            self.node_y.append(y)
-        else:
-            for i in range(len(self.node_x) - 1):
-                if self.node_x[i] < x < self.node_x[i + 1]:
-                    self.node_x.insert(i + 1, x)
-                    self.node_y.insert(i + 1, y)
-                    break
+        Returns the point's new index, or None (waveform unchanged) if the
+        index is invalid or new_x collides with another point.
+        """
+        if not 0 <= index < len(self.node_x):
+            return None
+        if self._is_duplicate_x(new_x, ignore_index=index):
+            return None
+        del self.node_x[index]
+        del self.node_y[index]
+        return self.add_point(new_x, new_y)
 
     def update_point_position(self, index, new_x, new_y):
         if 0 <= index < len(self.node_x):
@@ -82,24 +110,39 @@ class PWLWaveform:
             self.node_y.pop(index)
 
     def import_waveform(self, filename):
-        """Import waveform data from a CSV file."""
+        """Import waveform data from a text file of "time value" pairs.
+
+        Accepts comma, space or tab separated values, ignores blank lines and
+        comment lines (starting with '*', ';' or '#'). The x values must be
+        strictly increasing. The waveform is only replaced if the whole file
+        is valid; otherwise ValueError is raised with the offending line.
+        """
+        new_x = []
+        new_y = []
         try:
             with open(filename, 'r') as f:
-                new_x = []
-                new_y = []
-                for line in f:
-                    parts = line.strip().split(',')
+                for lineno, line in enumerate(f, start=1):
+                    line = line.strip()
+                    if not line or line[0] in '*;#':
+                        continue
+                    parts = [p for p in re.split(r'[,\s]+', line) if p]
                     if len(parts) != 2:
-                        raise ValueError("Each line must contain exactly two values.")
-                    x, y = sciparse(parts[0]), sciparse(parts[1])
+                        raise ValueError(f"line {lineno}: expected two values, got {len(parts)}")
+                    try:
+                        x, y = sciparse(parts[0]), sciparse(parts[1])
+                    except ValueError as e:
+                        raise ValueError(f"line {lineno}: {e}")
+                    if new_x and x <= new_x[-1]:
+                        raise ValueError(f"line {lineno}: x values must be strictly increasing")
                     new_x.append(x)
                     new_y.append(y)
+            if not new_x:
+                raise ValueError("no data points found")
+        except (OSError, UnicodeDecodeError, ValueError) as e:
+            raise ValueError(f"Error reading file '{filename}': {e}") from e
 
-                self.node_x = new_x
-                self.node_y = new_y
-
-        except Exception as e:
-            raise ValueError(f"Error reading file '{filename}': {e}")
+        self.node_x = new_x
+        self.node_y = new_y
 
     def export_waveform(self, filename):
         """Export waveform data to a CSV file."""

@@ -1,5 +1,6 @@
 import os
 import sys
+import tempfile
 import unittest
 
 # Ensure the project root is in sys.path when running this file directly
@@ -362,6 +363,87 @@ class TestSciFunctions(unittest.TestCase):
         self.assertEqual(sciprint(5.0), "5.000")
         self.assertEqual(sciprint(5000), "5.000k")
         self.assertEqual(sciprint(5000000), "5.000M")
+
+
+class TestBugFixes(unittest.TestCase):
+    def make(self, xs, ys):
+        w = PWLWaveform()
+        w.node_x, w.node_y = list(xs), list(ys)
+        return w
+
+    def test_add_point_returns_index_or_none(self):
+        w = self.make([0, 1, 2], [0, 1, 2])
+        self.assertEqual(w.add_point(1.5, 9), 2)
+        self.assertIsNone(w.add_point(1.0, 5))
+        self.assertEqual(w.node_x, [0, 1, 1.5, 2])
+
+    def test_add_duplicate_to_single_point(self):
+        w = PWLWaveform()
+        self.assertIsNone(w.add_point(0.0, 5))
+        self.assertEqual(w.node_x, [0.0])
+
+    def test_move_point_keeps_point_on_collision(self):
+        w = self.make([0, 1, 2], [0, 1, 2])
+        self.assertIsNone(w.move_point(1, 2.0, 7))
+        self.assertEqual((w.node_x, w.node_y), ([0, 1, 2], [0, 1, 2]))
+
+    def test_move_point_reorders_and_returns_index(self):
+        w = self.make([0, 1, 2], [0, 1, 2])
+        self.assertEqual(w.move_point(0, 3, 9), 2)
+        self.assertEqual((w.node_x, w.node_y), ([1, 2, 3], [1, 2, 9]))
+
+    def test_move_point_to_own_x(self):
+        w = self.make([0, 1, 2], [0, 1, 2])
+        self.assertEqual(w.move_point(1, 1, 5), 1)
+        self.assertEqual(w.node_y, [0, 5, 2])
+
+    def test_move_point_invalid_index(self):
+        w = self.make([0, 1], [0, 1])
+        self.assertIsNone(w.move_point(5, 3, 3))
+
+    def _import(self, text):
+        w = PWLWaveform()
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "w.pwl")
+            with open(path, "w") as f:
+                f.write(text)
+            w.import_waveform(path)
+        return w
+
+    def test_import_flexible_format(self):
+        w = self._import("* comment\n\n0 0\n1m, 2\n2m\t3\n; c\n")
+        self.assertEqual(w.node_x, [0, 1e-3, 2e-3])
+        self.assertEqual(w.node_y, [0, 2, 3])
+
+    def test_import_invalid_leaves_waveform_untouched(self):
+        for text in ["0,0\n0,1\n", "1,0\n0,1\n", "0,0\n1\n", "0,0\nx,1\n", ""]:
+            w = PWLWaveform()
+            with tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, "w.pwl")
+                with open(path, "w") as f:
+                    f.write(text)
+                with self.assertRaises(ValueError, msg=repr(text)):
+                    w.import_waveform(path)
+            self.assertEqual((w.node_x, w.node_y), ([0.0], [0.0]))
+
+    def test_import_missing_file(self):
+        with self.assertRaises(ValueError):
+            PWLWaveform().import_waveform("/nonexistent/file.csv")
+
+    def test_sciparse_new_suffixes(self):
+        self.assertAlmostEqual(sciparse("3f"), 3e-15)
+        self.assertAlmostEqual(sciparse("2T"), 2e12)
+        self.assertAlmostEqual(sciparse("4meg"), 4e6)
+        self.assertAlmostEqual(sciparse("4MEG"), 4e6)
+        self.assertAlmostEqual(sciparse("10ms"), 10e-3)
+        self.assertAlmostEqual(sciparse("5V"), 5.0)
+        self.assertAlmostEqual(sciparse("1e-3"), 1e-3)
+        self.assertAlmostEqual(sciparse("1.5e3k"), 1.5e6)
+        self.assertAlmostEqual(sciparse(".5u"), 0.5e-6)
+        self.assertAlmostEqual(sciparse("-2.5m"), -2.5e-3)
+        for bad in ["m", "1..2", "1kk", "1e", "--1"]:
+            with self.assertRaises(ValueError, msg=bad):
+                sciparse(bad)
 
 
 if __name__ == "__main__":
