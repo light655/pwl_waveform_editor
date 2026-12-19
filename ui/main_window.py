@@ -1,3 +1,5 @@
+import math
+
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -17,8 +19,9 @@ import pyqtgraph as pg
 from core.pwl_model import sciparse, sciprint, PWLWaveform
 from ui.draggable_nodes import DraggableNode
 
-# How close, in screen pixels, a dragged point may get to its neighbours.
-MIN_POINT_GAP_PX = 3
+# A dragged point may get this many orders of magnitude (powers of ten) closer
+# to a neighbour than the visible x span.
+MIN_POINT_GAP_ORDERS = 3
 
 
 class MainWindow(QMainWindow):
@@ -100,14 +103,16 @@ class MainWindow(QMainWindow):
     def min_point_gap(self):
         """Closest two points may be dragged together, in x units.
 
-        A few pixels at the current zoom, so it follows the timescale the user
-        is looking at instead of the waveform's overall span.
+        A power of ten, MIN_POINT_GAP_ORDERS orders of magnitude below the
+        visible x span (always at most span / 1000). It follows the timescale
+        the user is looking at, and a point stopped by a neighbour lands on a
+        round offset such as 1m or 100n.
         """
         (x_min, x_max), _ = self.plot_item.vb.viewRange()
-        width_px = self.plot_item.vb.width()
-        if width_px <= 0:
-            width_px = 500  # not laid out yet
-        return MIN_POINT_GAP_PX * (x_max - x_min) / width_px
+        span = x_max - x_min
+        if not span > 0 or not math.isfinite(span):
+            return None
+        return 10.0 ** math.floor(math.log10(span) - MIN_POINT_GAP_ORDERS)
 
     def select_point(self, index):
         """Select a point by index and display its coordinates."""

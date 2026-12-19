@@ -7,8 +7,8 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from PySide6.QtWidgets import QApplication
 
-from core.pwl_model import sciprint
-from ui.main_window import MainWindow, MIN_POINT_GAP_PX
+from core.pwl_model import sciformat, sciprint
+from ui.main_window import MainWindow
 
 _app = QApplication.instance() or QApplication([])
 
@@ -88,11 +88,19 @@ class TestDragging(unittest.TestCase):
         self.assertAlmostEqual(w.waveform.node_x[0], 1.0 - gap, places=12)
         self.assert_consistent(w)
 
-    def test_gap_is_a_few_pixels_at_current_zoom(self):
+    def test_gap_is_a_power_of_ten_below_the_view_span(self):
         w = self.make_window([0, 1], [0, 1])
-        (x_min, x_max), _ = w.plot_item.vb.viewRange()
-        px = (x_max - x_min) / w.plot_item.vb.width()
-        self.assertAlmostEqual(w.min_point_gap(), MIN_POINT_GAP_PX * px, places=15)
+        for lo, hi, expected in [(-0.05, 1.05, 1e-3), (0, 0.9, 1e-4), (0, 1e-8, 1e-11),
+                                 (0, 1e-3, 1e-6), (5, 5.5, 1e-4), (0, 1000, 1.0)]:
+            w.plot_item.setXRange(lo, hi, padding=0)
+            self.assertEqual(w.min_point_gap(), expected, f"view {lo}..{hi}")
+            self.assertLessEqual(w.min_point_gap(), (hi - lo) / 1000)
+
+    def test_point_stops_on_a_round_offset_from_its_neighbour(self):
+        w = self.make_window([0, 1], [0, 1])
+        self.drag_events(w, 1, [(-5.0, 1.0)] * 3)
+        self.assertEqual(w.waveform.node_x[1], 1e-3)
+        self.assertEqual(sciformat(w.waveform.node_x[1]), "1m")
 
     def test_gap_follows_zoom(self):
         """Zoomed in on a 10 ns window, points can sit tens of ps apart even in a 1 ms waveform."""
