@@ -45,6 +45,7 @@ SPICE unit multiplier is supported when typing in the coordinates.
 - Click on a point to select the point.
 - Drag a point to move the point.
 - Drag the canvas to move the canvas.
+- Scroll over the x or y axis to zoom that axis only.
 
 ## Links
 

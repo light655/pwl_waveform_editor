@@ -1,6 +1,7 @@
 import os
 import sys
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -175,8 +176,8 @@ class _StubMouseEvent:
     def ignore(self): self.accepted = False
 
 
-class TestMouseScalingDisabled(unittest.TestCase):
-    def test_wheel_does_not_zoom(self):
+class TestMouseScaling(unittest.TestCase):
+    def test_wheel_over_plot_area_does_not_zoom(self):
         w = MainWindow()
         vb = w.plot_item.vb
         before = vb.viewRange()
@@ -185,23 +186,50 @@ class TestMouseScalingDisabled(unittest.TestCase):
         self.assertTrue(ev.accepted)
         self.assertEqual(vb.viewRange(), before)
 
-    def test_wheel_over_an_axis_does_not_zoom(self):
+    def test_wheel_over_x_axis_zooms_only_x(self):
+        w = MainWindow()
+        vb = w.plot_item.vb
+        (x0, y0) = vb.viewRange()
+        vb.wheelEvent(_StubMouseEvent(), axis=0)
+        x1, y1 = vb.viewRange()
+        self.assertNotEqual(x1, x0)
+        self.assertEqual(y1, y0)
+
+    def test_wheel_over_y_axis_zooms_only_y(self):
+        w = MainWindow()
+        vb = w.plot_item.vb
+        (x0, y0) = vb.viewRange()
+        vb.wheelEvent(_StubMouseEvent(), axis=1)
+        x1, y1 = vb.viewRange()
+        self.assertEqual(x1, x0)
+        self.assertNotEqual(y1, y0)
+
+    def test_right_drag_over_plot_area_does_not_rescale(self):
         w = MainWindow()
         vb = w.plot_item.vb
         before = vb.viewRange()
-        for axis in (0, 1):
-            vb.wheelEvent(_StubMouseEvent(), axis=axis)
+        with mock.patch.object(pg.ViewBox, "mouseDragEvent") as stock:
+            ev = _StubMouseEvent(Qt.RightButton)
+            vb.mouseDragEvent(ev)
+            self.assertTrue(ev.accepted)
+            stock.assert_not_called()
         self.assertEqual(vb.viewRange(), before)
 
-    def test_right_drag_does_not_rescale(self):
+    def test_right_drag_over_an_axis_is_passed_to_pyqtgraph(self):
         w = MainWindow()
         vb = w.plot_item.vb
-        before = vb.viewRange()
-        for axis in (None, 0, 1):
-            ev = _StubMouseEvent(Qt.RightButton)
-            vb.mouseDragEvent(ev, axis=axis)
-            self.assertTrue(ev.accepted)
-        self.assertEqual(vb.viewRange(), before)
+        with mock.patch.object(pg.ViewBox, "mouseDragEvent") as stock:
+            for axis in (0, 1):
+                ev = _StubMouseEvent(Qt.RightButton)
+                vb.mouseDragEvent(ev, axis=axis)
+            self.assertEqual(stock.call_count, 2)
+
+    def test_left_drag_still_pans(self):
+        w = MainWindow()
+        vb = w.plot_item.vb
+        with mock.patch.object(pg.ViewBox, "mouseDragEvent") as stock:
+            vb.mouseDragEvent(_StubMouseEvent(Qt.LeftButton))
+            stock.assert_called_once()
 
     def test_control_stock_viewbox_does_zoom_with_the_same_event(self):
         """Guards the tests above: the stub really would zoom a normal ViewBox."""
