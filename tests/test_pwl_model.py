@@ -6,7 +6,7 @@ import unittest
 # Ensure the project root is in sys.path when running this file directly
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from core.pwl_model import PWLWaveform, sciparse, sciprint
+from core.pwl_model import PWLWaveform, sciparse, sciprint, sciformat
 
 
 class TestPWLWaveform(unittest.TestCase):
@@ -445,6 +445,64 @@ class TestBugFixes(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 sciparse(bad)
 
+
+class TestExport(unittest.TestCase):
+    def roundtrip(self, xs, ys, use_multipliers=True):
+        w = PWLWaveform()
+        w.node_x, w.node_y = list(xs), list(ys)
+        w.use_unit_multipliers = use_multipliers
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "w.pwl")
+            w.export_waveform(path)
+            with open(path) as f:
+                text = f.read()
+            back = PWLWaveform()
+            back.import_waveform(path)
+        return text, back
+
+    def test_sciformat_values(self):
+        self.assertEqual(sciformat(0), "0")
+        self.assertEqual(sciformat(1), "1")
+        self.assertEqual(sciformat(1.5e-9), "1.5n")
+        self.assertEqual(sciformat(-2.5e-3), "-2.5m")
+        self.assertEqual(sciformat(1e-3), "1m")
+        self.assertEqual(sciformat(5e3), "5k")
+        self.assertEqual(sciformat(3e-15), "3f")
+        self.assertEqual(sciformat(2e12), "2T")
+
+    def test_sciformat_mega_is_written_as_meg(self):
+        # SPICE reads a bare "M" as milli.
+        self.assertEqual(sciformat(5e6), "5meg")
+        self.assertAlmostEqual(sciparse(sciformat(5e6)), 5e6)
+
+    def test_sciformat_without_multipliers(self):
+        self.assertEqual(sciformat(1.5e-9, use_multipliers=False), "1.5e-09")
+        self.assertEqual(sciformat(0.25, use_multipliers=False), "0.25")
+
+    def test_sciformat_keeps_close_values_distinct(self):
+        self.assertNotEqual(sciformat(1.0004e-3), sciformat(1.0001e-3))
+        self.assertNotEqual(sciformat(1.0), sciformat(1.0 + 1e-9))
+        self.assertNotEqual(sciformat(1.0), sciformat(1.0 + 1e-10))
+
+    def test_sciformat_tiny_and_huge(self):
+        for v in (1e-20, 3.3e-17, 4.2e15, 7e20, -1e-18):
+            self.assertAlmostEqual(sciparse(sciformat(v)) / v, 1.0, places=11)
+
+    def test_roundtrip_preserves_precision(self):
+        xs = [0.0, 1e-9, 1e-9 + 1e-15, 1.0004e-3, 1.0005e-3, 0.5, 1.0, 1.0 + 1e-9, 2e6]
+        ys = [0.0, 1.0, -1.0, 3.3, 3.3000001, 1e-12, 12345.6789, 0.1, -5e-3]
+        for use in (True, False):
+            _, back = self.roundtrip(xs, ys, use)
+            self.assertEqual(len(back.node_x), len(xs))
+            for a, b in zip(xs + ys, back.node_x + back.node_y):
+                if a == 0:
+                    self.assertEqual(b, 0)
+                else:
+                    self.assertAlmostEqual(b / a, 1.0, places=11)
+
+    def test_export_text_format(self):
+        text, _ = self.roundtrip([0.0, 1e-3, 2.5e6], [0.0, 1.0, -0.5])
+        self.assertEqual(text, "0,0\n1m,1\n2.5meg,-500m\n")
 
 class TestDragCollisions(unittest.TestCase):
     """update_point_position (used by mouse drags) must keep x strictly increasing."""

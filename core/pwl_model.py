@@ -53,6 +53,36 @@ def sciprint(val):
     else:
         return f"{val/1e6:.3f}M"
 
+# Significant digits written to files. Two x values closer than about 1e-11
+# (relative) would export identically, so duplicate detection must not be
+# finer than that.
+EXPORT_DIGITS = 12
+
+# (scale, suffix) pairs for file output. SPICE reads "M" as milli, so mega is
+# written as "meg" (sciparse accepts both).
+_EXPORT_SCALES = [(1e12, 'T'), (1e9, 'G'), (1e6, 'meg'), (1e3, 'k'), (1.0, ''),
+                  (1e-3, 'm'), (1e-6, 'u'), (1e-9, 'n'), (1e-12, 'p'), (1e-15, 'f')]
+
+
+def sciformat(val, use_multipliers=True, digits=EXPORT_DIGITS):
+    """Format a number for a SPICE file without losing precision.
+
+    Unlike sciprint (a short label for the screen), this keeps `digits`
+    significant digits and trims trailing zeros.
+    """
+    if val == 0:
+        return "0"
+    if not use_multipliers:
+        return f"{val:.{digits}g}"
+    mag = abs(val)
+    scale, suffix = _EXPORT_SCALES[-1]
+    for s, suf in _EXPORT_SCALES:
+        if mag >= s:
+            scale, suffix = s, suf
+            break
+    return f"{val / scale:.{digits}g}{suffix}"
+
+
 class PWLWaveform:
     def __init__(self):
         # Initialize points for the piecewise linear waveform
@@ -172,7 +202,5 @@ class PWLWaveform:
 
         with open(filename, 'w') as f:
             for x, y in zip(self.node_x, self.node_y):
-                if self.use_unit_multipliers:
-                    f.write(f"{sciprint(x)},{sciprint(y)}\n")
-                else:
-                    f.write(f"{x:.3g},{y:.3g}\n")
+                f.write(f"{sciformat(x, self.use_unit_multipliers)},"
+                        f"{sciformat(y, self.use_unit_multipliers)}\n")
