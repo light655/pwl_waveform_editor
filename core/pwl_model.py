@@ -96,13 +96,26 @@ class PWLWaveform:
         del self.node_y[index]
         return self.add_point(new_x, new_y)
 
+    def clamp_x(self, index, x):
+        """Limit x so point `index` stays strictly between its neighbours.
+
+        Used while dragging. The margin is larger than the tolerance used to
+        detect duplicate x values, so a clamped point never counts as one.
+        If the neighbours are too close to leave room, the current x is kept.
+        """
+        n = len(self.node_x)
+        if n < 2 or not 0 <= index < n:
+            return x
+        margin = 2e-6 * (self.node_x[-1] - self.node_x[0])
+        lo = self.node_x[index - 1] + margin if index > 0 else float('-inf')
+        hi = self.node_x[index + 1] - margin if index < n - 1 else float('inf')
+        if lo > hi:
+            return self.node_x[index]
+        return min(max(x, lo), hi)
+
     def update_point_position(self, index, new_x, new_y):
-        if 0 <= index < len(self.node_x):
-            self.node_x[index] = new_x
-            self.node_y[index] = new_y
-            pairs = sorted(zip(self.node_x, self.node_y))
-            self.node_x = [p[0] for p in pairs]
-            self.node_y = [p[1] for p in pairs]
+        """Move a point (re-sorting if needed). Same contract as move_point."""
+        return self.move_point(index, new_x, new_y)
 
     def remove_point(self, index):
         if 0 <= index < len(self.node_x):

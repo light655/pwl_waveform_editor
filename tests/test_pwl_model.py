@@ -446,5 +446,64 @@ class TestBugFixes(unittest.TestCase):
                 sciparse(bad)
 
 
+class TestDragCollisions(unittest.TestCase):
+    """update_point_position (used by mouse drags) must keep x strictly increasing."""
+
+    def assert_strictly_increasing(self, w):
+        for a, b in zip(w.node_x, w.node_x[1:]):
+            self.assertLess(a, b, f"x values not strictly increasing: {w.node_x}")
+
+    def make(self):
+        w = PWLWaveform()
+        w.node_x, w.node_y = [0.0, 1.0, 2.0], [0.0, 5.0, 2.0]
+        return w
+
+    def test_update_onto_right_neighbour_x(self):
+        w = self.make()
+        w.update_point_position(1, 2.0, 5.0)
+        self.assert_strictly_increasing(w)
+        self.assertEqual(len(w.node_x), 3)
+
+    def test_update_onto_left_neighbour_x(self):
+        w = self.make()
+        w.update_point_position(1, 0.0, 5.0)
+        self.assert_strictly_increasing(w)
+        self.assertEqual(len(w.node_x), 3)
+
+    def test_update_does_not_swap_y_values(self):
+        w = self.make()
+        w.update_point_position(1, 2.0, 5.0)
+        # The other two points keep their own y values.
+        self.assertEqual(w.node_y[0], 0.0)
+        self.assertIn(2.0, w.node_y)
+        self.assertIn(5.0, w.node_y)
+
+    def test_clamp_x_stays_strictly_inside_neighbours(self):
+        w = self.make()
+        self.assertLess(w.clamp_x(1, 9.0), 2.0)
+        self.assertGreater(w.clamp_x(1, 9.0), 1.0)
+        self.assertGreater(w.clamp_x(1, -9.0), 0.0)
+        self.assertEqual(w.clamp_x(1, 1.5), 1.5)
+
+    def test_clamp_x_endpoints_and_single_point(self):
+        w = self.make()
+        self.assertEqual(w.clamp_x(0, -3.0), -3.0)      # first point may go left
+        self.assertEqual(w.clamp_x(2, 7.0), 7.0)        # last point may go right
+        self.assertLess(w.clamp_x(0, 9.0), 1.0)
+        solo = PWLWaveform()
+        self.assertEqual(solo.clamp_x(0, 4.0), 4.0)
+
+    def test_clamped_point_is_not_treated_as_duplicate(self):
+        w = self.make()
+        x = w.clamp_x(1, 9.0)
+        self.assertEqual(w.update_point_position(1, x, 5.0), 1)
+        self.assertEqual(w.node_x, [0.0, x, 2.0])
+
+    def test_update_rejects_collision_without_changes(self):
+        w = self.make()
+        self.assertIsNone(w.update_point_position(1, 2.0, 5.0))
+        self.assertEqual((w.node_x, w.node_y), ([0.0, 1.0, 2.0], [0.0, 5.0, 2.0]))
+
+
 if __name__ == "__main__":
     unittest.main()

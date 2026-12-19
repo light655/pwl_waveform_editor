@@ -137,18 +137,12 @@ class MainWindow(QMainWindow):
         if self.verbose:
             print(f"Redrawing index {index} to new position ({sciprint(x)}, {sciprint(y)})")
 
-        # limit the x values between the two neighbouring points to maintain order
-        if len(self.waveform.node_x) > 1:
-            if index == 0:
-                x = min(x, self.waveform.node_x[1])
-            elif index == len(self.waveform.node_x) - 1:
-                x = max(x, self.waveform.node_x[-2])
-            else:
-                x = max(x, self.waveform.node_x[index - 1])
-                x = min(x, self.waveform.node_x[index + 1])
+        # keep x strictly between the two neighbouring points to maintain order
+        x = self.waveform.clamp_x(index, x)
 
         # update the position of the point
-        self.waveform.update_point_position(index, x, y)
+        if self.waveform.update_point_position(index, x, y) != index:
+            return
         self.points[index].setData([x], [y])
 
         # Update the lines connecting the points
