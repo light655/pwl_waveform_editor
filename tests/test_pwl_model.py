@@ -608,13 +608,37 @@ class TestDragCollisions(unittest.TestCase):
         solo = PWLWaveform()
         self.assertEqual(solo.clamp_x(0, 4.0), 4.0)
 
-    def test_clamp_x_uses_given_reference_range(self):
+    def test_clamp_x_uses_min_gap(self):
+        w = self.make()
+        self.assertAlmostEqual(w.clamp_x(1, 9.0, min_gap=0.1), 1.9)
+        self.assertAlmostEqual(w.clamp_x(1, -9.0, min_gap=0.1), 0.1)
+        self.assertAlmostEqual(w.clamp_x(0, 9.0, min_gap=0.1), 0.9)
+        self.assertAlmostEqual(w.clamp_x(2, -9.0, min_gap=0.1), 1.1)
+
+    def test_clamp_x_gap_can_be_tiny_at_any_scale(self):
         w = PWLWaveform()
-        w.node_x, w.node_y = [0.0, 1.0], [0.0, 1.0]
-        first = w.clamp_x(1, -5.0, ref_range=1.0)
-        w.node_x[1] = first
-        # Same reference range gives the same answer even though the live range shrank.
-        self.assertEqual(w.clamp_x(1, -5.0, ref_range=1.0), first)
+        w.node_x, w.node_y = [0.0, 1e-3], [0.0, 0.0]
+        self.assertAlmostEqual(w.clamp_x(1, -1.0, min_gap=5e-11), 5e-11, places=20)
+
+    def test_clamp_x_gap_capped_between_close_neighbours(self):
+        w = PWLWaveform()
+        w.node_x, w.node_y = [0.0, 0.5, 1.0], [0.0] * 3
+        x = w.clamp_x(1, 0.0, min_gap=10.0)       # absurdly large gap
+        self.assertGreater(x, 0.0)
+        self.assertLess(x, 0.5)
+        self.assertAlmostEqual(x, 0.25)
+
+    def test_clamp_x_does_not_push_close_point_away(self):
+        w = PWLWaveform()
+        w.node_x, w.node_y = [0.0, 0.01, 1.0], [0.0] * 3
+        self.assertEqual(w.clamp_x(1, 0.0, min_gap=0.1), 0.01)   # cannot come closer
+        self.assertEqual(w.clamp_x(1, 0.5, min_gap=0.1), 0.5)    # can move away
+
+    def test_clamp_x_never_below_duplicate_tolerance(self):
+        w = PWLWaveform()
+        w.node_x, w.node_y = [1e6, 1e6 + 1.0], [0.0, 0.0]
+        x = w.clamp_x(1, -1e9, min_gap=1e-12)
+        self.assertEqual(w.move_point(1, x, 0.0), 1)
 
     def test_clamped_point_is_not_treated_as_duplicate(self):
         w = self.make()

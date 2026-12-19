@@ -134,34 +134,33 @@ class PWLWaveform:
         """Distance between the first and last point."""
         return self.node_x[-1] - self.node_x[0] if self.node_x else 0.0
 
-    def clamp_x(self, index, x, ref_range=None):
+    def clamp_x(self, index, x, min_gap=None):
         """Limit x so point `index` stays strictly between its neighbours.
 
-        Used while dragging. The margin is 2e-6 of `ref_range`, but never less
-        than twice the duplicate tolerance at the neighbour's magnitude, so a
-        clamped point never counts as a duplicate. Pass the x range captured when the drag
-        started: if it were recomputed on every call, dragging an end point
-        towards its neighbour would shrink the range, and with it the margin,
-        on every mouse event until the point collapsed onto its neighbour.
-        If the neighbours are too close to leave room, the current x is kept.
+        Used while dragging. `min_gap` is how close the point may get to a
+        neighbour, in x units; the GUI passes a few pixels converted with the
+        current zoom, so it follows the timescale the user is working at. It
+        is never less than twice the duplicate tolerance at the neighbour's
+        magnitude, and between two neighbours it is capped at a quarter of
+        their spacing so a squeezed point can still move. A point already
+        closer than the gap to a neighbour is not pushed away, it just can't
+        come closer. With no `min_gap`, 2e-6 of the x range is used.
         """
         n = len(self.node_x)
         if n < 2 or not 0 <= index < n:
             return x
-        if ref_range is None:
-            ref_range = self.x_range()
-        margin = 2e-6 * ref_range
-        lo = hi = None
+        cur = self.node_x[index]
+        if min_gap is None:
+            min_gap = 2e-6 * self.x_range()
+        lo, hi = float('-inf'), float('inf')
+        if 0 < index < n - 1:
+            min_gap = min(min_gap, (self.node_x[index + 1] - self.node_x[index - 1]) / 4)
         if index > 0:
             prev = self.node_x[index - 1]
-            lo = prev + max(margin, 2 * X_REL_TOL * abs(prev))
+            lo = min(prev + max(min_gap, 2 * X_REL_TOL * abs(prev)), cur)
         if index < n - 1:
             nxt = self.node_x[index + 1]
-            hi = nxt - max(margin, 2 * X_REL_TOL * abs(nxt))
-        lo = float('-inf') if lo is None else lo
-        hi = float('inf') if hi is None else hi
-        if lo > hi:
-            return self.node_x[index]
+            hi = max(nxt - max(min_gap, 2 * X_REL_TOL * abs(nxt)), cur)
         return min(max(x, lo), hi)
 
     def update_point_position(self, index, new_x, new_y):

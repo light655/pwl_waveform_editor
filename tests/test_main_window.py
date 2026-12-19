@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from PySide6.QtWidgets import QApplication
 
 from core.pwl_model import sciprint
-from ui.main_window import MainWindow
+from ui.main_window import MainWindow, MIN_POINT_GAP_PX
 
 _app = QApplication.instance() or QApplication([])
 
@@ -30,7 +30,6 @@ class TestDragging(unittest.TestCase):
         """One drag gesture made of several mouse-move events."""
         for x, y in positions:
             w.points[index].positionChanged.emit(index, x, y)
-        w.points[index].dragFinished.emit()
 
     def assert_consistent(self, w):
         xs, ys = w.waveform.node_x, w.waveform.node_y
@@ -77,25 +76,50 @@ class TestDragging(unittest.TestCase):
     def test_long_drag_toward_neighbour_does_not_collapse(self):
         """Many mouse events in one drag must not squeeze the point onto its neighbour."""
         w = self.make_window([0, 1], [0, 1])
+        gap = w.min_point_gap()
         self.drag_events(w, 1, [(-5.0, 1.0)] * 50)
-        x = w.waveform.node_x[1]
-        self.assertGreater(x, 1e-6)
-        self.assertEqual(sciprint(x), "2.000u")
+        self.assertAlmostEqual(w.waveform.node_x[1], gap, places=12)
         self.assert_consistent(w)
 
     def test_drag_first_point_toward_neighbour_does_not_collapse(self):
         w = self.make_window([0, 1], [0, 1])
+        gap = w.min_point_gap()
         self.drag_events(w, 0, [(5.0, 0.0)] * 50)
-        self.assertGreater(1.0 - w.waveform.node_x[0], 1e-6)
+        self.assertAlmostEqual(w.waveform.node_x[0], 1.0 - gap, places=12)
         self.assert_consistent(w)
 
-    def test_new_drag_recomputes_reference_range(self):
+    def test_gap_is_a_few_pixels_at_current_zoom(self):
         w = self.make_window([0, 1], [0, 1])
-        self.drag_events(w, 1, [(-5.0, 1.0)] * 3)
-        self.drag_events(w, 1, [(10.0, 1.0)])       # move far right, release
-        self.assertEqual(w.waveform.node_x[1], 10.0)
-        self.drag_events(w, 1, [(-5.0, 1.0)] * 3)   # new gesture, range is now 10
-        self.assertAlmostEqual(w.waveform.node_x[1], 2e-5, places=12)
+        (x_min, x_max), _ = w.plot_item.vb.viewRange()
+        px = (x_max - x_min) / w.plot_item.vb.width()
+        self.assertAlmostEqual(w.min_point_gap(), MIN_POINT_GAP_PX * px, places=15)
+
+    def test_gap_follows_zoom(self):
+        """Zoomed in on a 10 ns window, points can sit tens of ps apart even in a 1 ms waveform."""
+        w = self.make_window([0, 1e-3, 2e-3], [0, 1, 0])
+        w.plot_item.setXRange(0, 1e-8, padding=0)
+        self.drag_events(w, 1, [(-1.0, 1.0)] * 5)
+        x = w.waveform.node_x[1]
+        self.assertGreater(x, 0.0)
+        self.assertLess(x, 1e-10)          # old rule (2e-6 of the span) allowed only 2 ns
+        self.assertAlmostEqual(x, w.min_point_gap(), places=15)
+        self.assert_consistent(w)
+
+    def test_zoomed_out_squeezed_point_can_still_move(self):
+        w = self.make_window([0, 1e-6, 2e-6, 1], [0, 1, 0, 0])
+        self.drag_events(w, 1, [(0.0, 1.0)])
+        x = w.waveform.node_x[1]
+        self.assertGreater(x, 0.0)
+        self.assertLess(x, 1e-6)
+        self.assert_consistent(w)
+
+    def test_point_closer_than_gap_is_not_pushed_away(self):
+        w = self.make_window([0, 1e-9, 1], [0, 1, 0])   # 1 ns apart, zoomed out
+        self.drag_events(w, 1, [(5e-10, 1.0)])
+        self.assertEqual(w.waveform.node_x[1], 1e-9)
+        self.drag_events(w, 1, [(0.5, 1.0)])             # moving away still works
+        self.assertEqual(w.waveform.node_x[1], 0.5)
+        self.assert_consistent(w)
 
 
 if __name__ == "__main__":

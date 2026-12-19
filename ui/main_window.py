@@ -17,6 +17,10 @@ import pyqtgraph as pg
 from core.pwl_model import sciparse, sciprint, PWLWaveform
 from ui.draggable_nodes import DraggableNode
 
+# How close, in screen pixels, a dragged point may get to its neighbours.
+MIN_POINT_GAP_PX = 3
+
+
 class MainWindow(QMainWindow):
     def __init__(self, verbose=False):
         super().__init__()
@@ -65,7 +69,6 @@ class MainWindow(QMainWindow):
 
         # File menu
         self.file_menu = self.menu_bar.addMenu("File")
-        # Import (TODO)
         self.import_action = QAction("Import", self, shortcut="Ctrl+I", statusTip="Import waveform")
         self.import_action.triggered.connect(self.import_waveform)
         self.file_menu.addAction(self.import_action)
@@ -88,17 +91,23 @@ class MainWindow(QMainWindow):
         self.move_point_action = QAction("Move Point", self, shortcut="M", statusTip="Move selected point")
         self.move_point_action.triggered.connect(self.move_selected_point)
         self.edit_menu.addAction(self.move_point_action)
-        # Undo (TODO)
-        # Redo (TODO)
 
         self.points = []
         self.lines = []
         self.selected_index = None
-        self.drag_ref_range = None  # x range captured when the current drag started
         self.redraw_all()
 
-    def end_drag(self):
-        self.drag_ref_range = None
+    def min_point_gap(self):
+        """Closest two points may be dragged together, in x units.
+
+        A few pixels at the current zoom, so it follows the timescale the user
+        is looking at instead of the waveform's overall span.
+        """
+        (x_min, x_max), _ = self.plot_item.vb.viewRange()
+        width_px = self.plot_item.vb.width()
+        if width_px <= 0:
+            width_px = 500  # not laid out yet
+        return MIN_POINT_GAP_PX * (x_max - x_min) / width_px
 
     def select_point(self, index):
         """Select a point by index and display its coordinates."""
@@ -142,9 +151,7 @@ class MainWindow(QMainWindow):
             print(f"Redrawing index {index} to new position ({sciprint(x)}, {sciprint(y)})")
 
         # keep x strictly between the two neighbouring points to maintain order
-        if self.drag_ref_range is None:
-            self.drag_ref_range = self.waveform.x_range()
-        x = self.waveform.clamp_x(index, x, self.drag_ref_range)
+        x = self.waveform.clamp_x(index, x, self.min_point_gap())
 
         # update the position of the point
         if self.waveform.update_point_position(index, x, y) != index:
@@ -175,7 +182,6 @@ class MainWindow(QMainWindow):
             node.setData([x], [y])
             node.positionChanged.connect(self.redraw_index)
             node.nodeSelected.connect(self.select_point)
-            node.dragFinished.connect(self.end_drag)
             self.points.append(node)
             self.plot_widget.addItem(node)
 
