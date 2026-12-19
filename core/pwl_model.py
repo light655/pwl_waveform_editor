@@ -53,10 +53,13 @@ def sciprint(val):
     else:
         return f"{val/1e6:.3f}M"
 
-# Significant digits written to files. Two x values closer than about 1e-11
-# (relative) would export identically, so duplicate detection must not be
-# finer than that.
+# Significant digits written to files.
 EXPORT_DIGITS = 12
+# Two x values closer than this (relative to their magnitude) would export
+# identically with EXPORT_DIGITS digits, so they count as the same point.
+# It is independent of the waveform's overall time span, so a 1 ns edge in a
+# 1 ms waveform is fine.
+X_REL_TOL = 1e-11
 
 # (scale, suffix) pairs for file output. SPICE reads "M" as milli, so mega is
 # written as "meg" (sciparse accepts both).
@@ -90,14 +93,15 @@ class PWLWaveform:
         self.node_y = [0.0]
         self.use_unit_multipliers = True  # Default to using unit multipliers
 
+    @staticmethod
+    def _same_x(a, b):
+        """True if a and b would be indistinguishable in an exported file."""
+        return abs(a - b) <= X_REL_TOL * max(abs(a), abs(b))
+
     def _is_duplicate_x(self, x, ignore_index=None):
         """True if x coincides with an existing point (other than ignore_index)."""
-        xs = [v for i, v in enumerate(self.node_x) if i != ignore_index]
-        if not xs:
-            return False
-        x_range = self.node_x[-1] - self.node_x[0]
-        tol = 1e-6 * x_range
-        return any(abs(v - x) <= tol for v in xs)
+        return any(self._same_x(v, x)
+                   for i, v in enumerate(self.node_x) if i != ignore_index)
 
     def add_point(self, x, y):
         """Add a new point, keeping x sorted.
@@ -133,9 +137,9 @@ class PWLWaveform:
     def clamp_x(self, index, x, ref_range=None):
         """Limit x so point `index` stays strictly between its neighbours.
 
-        Used while dragging. The margin is 2e-6 of `ref_range`, which is larger
-        than the tolerance used to detect duplicate x values, so a clamped
-        point never counts as one. Pass the x range captured when the drag
+        Used while dragging. The margin is 2e-6 of `ref_range`, but never less
+        than twice the duplicate tolerance at the neighbour's magnitude, so a
+        clamped point never counts as a duplicate. Pass the x range captured when the drag
         started: if it were recomputed on every call, dragging an end point
         towards its neighbour would shrink the range, and with it the margin,
         on every mouse event until the point collapsed onto its neighbour.
@@ -147,8 +151,15 @@ class PWLWaveform:
         if ref_range is None:
             ref_range = self.x_range()
         margin = 2e-6 * ref_range
-        lo = self.node_x[index - 1] + margin if index > 0 else float('-inf')
-        hi = self.node_x[index + 1] - margin if index < n - 1 else float('inf')
+        lo = hi = None
+        if index > 0:
+            prev = self.node_x[index - 1]
+            lo = prev + max(margin, 2 * X_REL_TOL * abs(prev))
+        if index < n - 1:
+            nxt = self.node_x[index + 1]
+            hi = nxt - max(margin, 2 * X_REL_TOL * abs(nxt))
+        lo = float('-inf') if lo is None else lo
+        hi = float('inf') if hi is None else hi
         if lo > hi:
             return self.node_x[index]
         return min(max(x, lo), hi)

@@ -504,6 +504,63 @@ class TestExport(unittest.TestCase):
         text, _ = self.roundtrip([0.0, 1e-3, 2.5e6], [0.0, 1.0, -0.5])
         self.assertEqual(text, "0,0\n1m,1\n2.5meg,-500m\n")
 
+class TestScaleIndependentTolerance(unittest.TestCase):
+    """Duplicate detection must not depend on the waveform's overall time span."""
+
+    def make(self, xs):
+        w = PWLWaveform()
+        w.node_x, w.node_y = list(xs), [0.0] * len(xs)
+        return w
+
+    def test_nanosecond_edge_in_millisecond_waveform(self):
+        w = self.make([0.0, 1e-3])
+        self.assertEqual(w.add_point(1e-9, 1.0), 1)
+        self.assertEqual(w.add_point(2e-9, 1.0), 2)
+        self.assertEqual(w.node_x, [0.0, 1e-9, 2e-9, 1e-3])
+
+    def test_picosecond_spacing_in_second_scale_waveform(self):
+        w = self.make([0.0, 10.0])
+        self.assertIsNotNone(w.add_point(1.0, 1.0))
+        self.assertIsNotNone(w.add_point(1.0 + 1e-9, 1.0))
+
+    def test_move_to_close_but_distinct_x(self):
+        w = self.make([0.0, 1e-3, 2e-3])
+        self.assertEqual(w.move_point(2, 1e-3 + 1e-9, 1.0), 2)
+
+    def test_same_x_is_rejected_at_any_scale(self):
+        for base in (1e-15, 1e-9, 1.0, 1e6, 1e12):
+            w = self.make([0.0, base, 2 * base])
+            self.assertIsNone(w.add_point(base, 1.0))
+            self.assertIsNone(w.add_point(base * (1 + 1e-13), 1.0))
+
+    def test_rejected_x_would_have_exported_identically(self):
+        # The tolerance matches what the exporter can tell apart.
+        for base in (1e-9, 1.0, 1e6):
+            w = self.make([0.0, base])
+            near = base * (1 + 1e-13)
+            self.assertEqual(sciformat(base), sciformat(near))
+            self.assertIsNone(w.add_point(near, 1.0))
+            far = base * (1 + 1e-10)
+            self.assertNotEqual(sciformat(base), sciformat(far))
+            self.assertIsNotNone(w.add_point(far, 1.0))
+
+    def test_offset_waveform(self):
+        w = self.make([1e6, 1e6 + 1.0])
+        self.assertIsNotNone(w.add_point(1e6 + 0.5, 1.0))
+        self.assertIsNone(w.add_point(1e6 + 1e-6, 1.0))   # below export resolution
+
+    def test_clamp_never_produces_a_duplicate(self):
+        for pts in ([0.0, 1.0], [1e6, 1e6 + 1.0], [1e-9, 2e-9], [0.0, 1e-3, 2e-3]):
+            w = self.make(pts)
+            last = len(pts) - 1
+            for i in (0, last):
+                for target in (-1e9, 1e9):
+                    w2 = self.make(pts)
+                    x = w2.clamp_x(i, target)
+                    self.assertEqual(w2.move_point(i, x, 0.0), i,
+                                     f"{pts} index {i} target {target} -> {x}")
+
+
 class TestDragCollisions(unittest.TestCase):
     """update_point_position (used by mouse drags) must keep x strictly increasing."""
 
