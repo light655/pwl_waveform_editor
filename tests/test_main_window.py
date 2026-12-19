@@ -130,5 +130,35 @@ class TestDragging(unittest.TestCase):
         self.assert_consistent(w)
 
 
+class TestCoordinateBox(unittest.TestCase):
+    def make_window(self, xs, ys):
+        w = MainWindow()
+        w.waveform.node_x, w.waveform.node_y = list(xs), list(ys)
+        w.redraw_all()
+        return w
+
+    def test_short_text_for_ordinary_points(self):
+        w = self.make_window([0, 1e-3, 1], [0, 2.5, 0])
+        w.select_point(1)
+        self.assertEqual(w.coord_box.text(), "X: 1m, Y: 2.5")
+
+    def test_close_points_do_not_look_identical(self):
+        w = self.make_window([0, 1.0, 1.0000001, 2], [0, 1, 1, 0])
+        w.select_point(1)
+        a = w.coord_box.text()
+        w.select_point(2)
+        b = w.coord_box.text()
+        self.assertNotEqual(a, b)
+        self.assertIn("1.0000001", b)
+
+    def test_updates_while_dragging_and_without_multipliers(self):
+        w = self.make_window([0, 1, 2], [0, 1, 0])
+        w.select_point(1)
+        w.points[1].positionChanged.emit(1, 1.5, 0.5)
+        self.assertEqual(w.coord_box.text(), "X: 1.5, Y: 500m")
+        w.unit_checkbox.setChecked(False)
+        self.assertEqual(w.coord_box.text(), "X: 1.5, Y: 0.5")
+
+
 if __name__ == "__main__":
     unittest.main()

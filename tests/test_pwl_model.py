@@ -6,7 +6,7 @@ import unittest
 # Ensure the project root is in sys.path when running this file directly
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from core.pwl_model import PWLWaveform, sciparse, sciprint, sciformat
+from core.pwl_model import PWLWaveform, sciparse, sciprint, sciformat, sciformat_distinct
 
 
 class TestPWLWaveform(unittest.TestCase):
@@ -559,6 +559,32 @@ class TestScaleIndependentTolerance(unittest.TestCase):
                     x = w2.clamp_x(i, target)
                     self.assertEqual(w2.move_point(i, x, 0.0), i,
                                      f"{pts} index {i} target {target} -> {x}")
+
+
+class TestSciformatDistinct(unittest.TestCase):
+    def test_short_when_nothing_is_close(self):
+        self.assertEqual(sciformat_distinct(1.5e-3, [0.0, 1.0]), "1.5m")
+        self.assertEqual(sciformat_distinct(0.25, []), "250m")
+
+    def test_adds_digits_to_separate_close_neighbours(self):
+        text = sciformat_distinct(1.0000001, [1.0])
+        self.assertNotEqual(text, sciformat(1.0, digits=4))
+        self.assertEqual(text, "1.0000001")
+        self.assertEqual(sciformat_distinct(1.0, [1.0000001]), "1")
+
+    def test_close_on_both_sides(self):
+        x = 5e-9
+        near = [x - 1e-15, x + 2e-12]
+        text = sciformat_distinct(x, near)
+        for n in near:
+            self.assertNotEqual(text, sciformat_distinct(n, [x]))
+            self.assertNotEqual(sciparse(text), n)
+
+    def test_without_multipliers(self):
+        self.assertEqual(sciformat_distinct(1.5e-9, [0.0], use_multipliers=False), "1.5e-09")
+
+    def test_digits_capped_at_export_precision(self):
+        self.assertEqual(sciformat_distinct(1.0, [1.0]), "1")   # identical value, no infinite loop
 
 
 class TestDragCollisions(unittest.TestCase):

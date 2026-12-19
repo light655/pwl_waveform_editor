@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QAction
 import pyqtgraph as pg
 
-from core.pwl_model import sciparse, sciprint, PWLWaveform
+from core.pwl_model import sciparse, sciprint, sciformat, sciformat_distinct, PWLWaveform
 from ui.draggable_nodes import DraggableNode
 
 # A dragged point may get this many orders of magnitude (powers of ten) closer
@@ -62,7 +62,7 @@ class MainWindow(QMainWindow):
         self.coord_box = QLineEdit()
         self.coord_box.setReadOnly(True)
         self.coord_box.setPlaceholderText("No point selected")
-        self.coord_box.setFixedWidth(200)
+        self.coord_box.setFixedWidth(340)
         bottom_layout.addWidget(self.coord_label)
         bottom_layout.addWidget(self.coord_box)
         layout.addLayout(bottom_layout)
@@ -143,11 +143,20 @@ class MainWindow(QMainWindow):
             self.print_coordinates(x, y)
 
     def print_coordinates(self, x, y):
-        """Print the coordinates of a point, using unit multipliers if enabled."""
-        if self.waveform.use_unit_multipliers:
-            self.coord_box.setText(f"X: {sciprint(x)}, Y: {sciprint(y)}")
-        else:
-            self.coord_box.setText(f"X: {x:.3g}, Y: {y:.3g}")
+        """Show the selected point's coordinates.
+
+        X gets enough digits to tell it apart from the neighbouring points, so
+        points that are very close together do not look identical.
+        """
+        xs = self.waveform.node_x
+        i = self.selected_index
+        neighbours = []
+        if i is not None and 0 <= i < len(xs):
+            neighbours = [xs[j] for j in (i - 1, i + 1) if 0 <= j < len(xs)]
+        use_mult = self.waveform.use_unit_multipliers
+        x_text = sciformat_distinct(x, neighbours, use_mult)
+        y_text = sciformat(y, use_mult, 6)
+        self.coord_box.setText(f"X: {x_text}, Y: {y_text}")
 
     def redraw_index(self, index, x, y):
         """Redraw the waveform based on updated control points."""

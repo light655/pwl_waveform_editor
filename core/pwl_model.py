@@ -86,6 +86,21 @@ def sciformat(val, use_multipliers=True, digits=EXPORT_DIGITS):
     return f"{val / scale:.{digits}g}{suffix}"
 
 
+def sciformat_distinct(val, others, use_multipliers=True, min_digits=4):
+    """Format val with the fewest significant digits that differ from `others`.
+
+    For on-screen labels: stays short ("1.5m") unless a neighbouring value is
+    so close that it would read the same, then adds digits (up to
+    EXPORT_DIGITS). Comparing the adjacent values is enough because rounding
+    is monotonic.
+    """
+    for digits in range(min_digits, EXPORT_DIGITS + 1):
+        text = sciformat(val, use_multipliers, digits)
+        if all(text != sciformat(o, use_multipliers, digits) for o in others):
+            return text
+    return sciformat(val, use_multipliers)
+
+
 class PWLWaveform:
     def __init__(self):
         # Initialize points for the piecewise linear waveform
