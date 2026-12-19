@@ -5,6 +5,7 @@ class DraggableNode(pg.ScatterPlotItem):
     """A scatter plot item with click-and-drag capability."""
     positionChanged = Signal(int, float, float)  # index, new_x, new_y
     nodeSelected = Signal(int)                   # index
+    dragFinished = Signal()
 
     def __init__(self, parent_canvas, node_idx=0):
         super().__init__(size=14, pen=pg.mkPen(None), brush=pg.mkBrush(255, 80, 80, 230), hoverable=True, selectable=True)
@@ -46,3 +47,4 @@ class DraggableNode(pg.ScatterPlotItem):
 
             if event.isFinish():
                 self.dragging = False
+                self.dragFinished.emit()

@@ -94,7 +94,11 @@ class MainWindow(QMainWindow):
         self.points = []
         self.lines = []
         self.selected_index = None
+        self.drag_ref_range = None  # x range captured when the current drag started
         self.redraw_all()
+
+    def end_drag(self):
+        self.drag_ref_range = None
 
     def select_point(self, index):
         """Select a point by index and display its coordinates."""
@@ -138,7 +142,9 @@ class MainWindow(QMainWindow):
             print(f"Redrawing index {index} to new position ({sciprint(x)}, {sciprint(y)})")
 
         # keep x strictly between the two neighbouring points to maintain order
-        x = self.waveform.clamp_x(index, x)
+        if self.drag_ref_range is None:
+            self.drag_ref_range = self.waveform.x_range()
+        x = self.waveform.clamp_x(index, x, self.drag_ref_range)
 
         # update the position of the point
         if self.waveform.update_point_position(index, x, y) != index:
@@ -169,6 +175,7 @@ class MainWindow(QMainWindow):
             node.setData([x], [y])
             node.positionChanged.connect(self.redraw_index)
             node.nodeSelected.connect(self.select_point)
+            node.dragFinished.connect(self.end_drag)
             self.points.append(node)
             self.plot_widget.addItem(node)
 

@@ -493,6 +493,14 @@ class TestDragCollisions(unittest.TestCase):
         solo = PWLWaveform()
         self.assertEqual(solo.clamp_x(0, 4.0), 4.0)
 
+    def test_clamp_x_uses_given_reference_range(self):
+        w = PWLWaveform()
+        w.node_x, w.node_y = [0.0, 1.0], [0.0, 1.0]
+        first = w.clamp_x(1, -5.0, ref_range=1.0)
+        w.node_x[1] = first
+        # Same reference range gives the same answer even though the live range shrank.
+        self.assertEqual(w.clamp_x(1, -5.0, ref_range=1.0), first)
+
     def test_clamped_point_is_not_treated_as_duplicate(self):
         w = self.make()
         x = w.clamp_x(1, 9.0)

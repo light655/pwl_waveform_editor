@@ -96,17 +96,27 @@ class PWLWaveform:
         del self.node_y[index]
         return self.add_point(new_x, new_y)
 
-    def clamp_x(self, index, x):
+    def x_range(self):
+        """Distance between the first and last point."""
+        return self.node_x[-1] - self.node_x[0] if self.node_x else 0.0
+
+    def clamp_x(self, index, x, ref_range=None):
         """Limit x so point `index` stays strictly between its neighbours.
 
-        Used while dragging. The margin is larger than the tolerance used to
-        detect duplicate x values, so a clamped point never counts as one.
+        Used while dragging. The margin is 2e-6 of `ref_range`, which is larger
+        than the tolerance used to detect duplicate x values, so a clamped
+        point never counts as one. Pass the x range captured when the drag
+        started: if it were recomputed on every call, dragging an end point
+        towards its neighbour would shrink the range, and with it the margin,
+        on every mouse event until the point collapsed onto its neighbour.
         If the neighbours are too close to leave room, the current x is kept.
         """
         n = len(self.node_x)
         if n < 2 or not 0 <= index < n:
             return x
-        margin = 2e-6 * (self.node_x[-1] - self.node_x[0])
+        if ref_range is None:
+            ref_range = self.x_range()
+        margin = 2e-6 * ref_range
         lo = self.node_x[index - 1] + margin if index > 0 else float('-inf')
         hi = self.node_x[index + 1] - margin if index < n - 1 else float('inf')
         if lo > hi:
