@@ -1,4 +1,5 @@
 import bisect
+import math
 import re
 
 
@@ -26,11 +27,12 @@ def sciparse(sci_str):
     if match is None:
         raise ValueError(f"Invalid value: '{text}'")
     number, prefix = match.groups()
-    if prefix is None:
-        return float(number)
-    if prefix.lower() == 'meg':
-        return float(number) * 1e6
-    return float(number) * _SCI_PREFIXES[prefix]
+    value = float(number)
+    if prefix is not None:
+        value *= 1e6 if prefix.lower() == 'meg' else _SCI_PREFIXES[prefix]
+    if not math.isfinite(value):
+        raise ValueError(f"Value out of range: '{text}'")
+    return value
 
 
 def sciprint(val):
@@ -201,7 +203,7 @@ class PWLWaveform:
         new_x = []
         new_y = []
         try:
-            with open(filename, 'r') as f:
+            with open(filename, 'r', encoding='utf-8-sig') as f:
                 for lineno, line in enumerate(f, start=1):
                     line = line.strip()
                     if not line or line[0] in '*;#':

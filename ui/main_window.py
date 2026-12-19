@@ -229,6 +229,8 @@ class MainWindow(QMainWindow):
             self.waveform.import_waveform(file_path)
             self.selected_index = 0 if self.waveform.node_x else None
             self.redraw_all()
+            # The new data may be on a completely different scale from the view.
+            self.plot_item.vb.autoRange()
             if self.verbose:
                 print(f"Imported waveform from {file_path}")
 
@@ -246,7 +248,10 @@ class MainWindow(QMainWindow):
         if not file_path:
             return
 
-        self.waveform.export_waveform(file_path)
+        try:
+            self.waveform.export_waveform(file_path)
+        except OSError as e:
+            QMessageBox.warning(self, "Export failed", str(e))
 
     def add_point(self):
         """Add a new point to the waveform."""
@@ -266,6 +271,10 @@ class MainWindow(QMainWindow):
     def remove_selected_point(self):
         """Remove the currently selected point from the waveform."""
         if self.selected_index is not None and 0 <= self.selected_index < len(self.waveform.node_x):
+            # An empty waveform would export as an empty file, which SPICE cannot use.
+            if len(self.waveform.node_x) == 1:
+                QMessageBox.warning(self, "Remove point", "The last point cannot be removed.")
+                return
             removed_x = self.waveform.node_x[self.selected_index]
             removed_y = self.waveform.node_y[self.selected_index]
             del self.waveform.node_x[self.selected_index]
@@ -325,8 +334,8 @@ class AddPointDialog(QDialog):
             self.x = sciparse(self.x_input.text())
             self.y = sciparse(self.y_input.text())
             self.accept()
-        except ValueError:
-            print("Invalid input. Please enter numeric values for x and y.")
+        except ValueError as e:
+            QMessageBox.warning(self, "Invalid input", str(e))
 
     def get_coordinates(self):
         """Return the entered (x, y) coordinates."""
@@ -364,8 +373,8 @@ class MovePointDialog(QDialog):
             self.x = sciparse(self.x_input.text())
             self.y = sciparse(self.y_input.text())
             self.accept()
-        except ValueError:
-            print("Invalid input. Please enter numeric values for x and y.")
+        except ValueError as e:
+            QMessageBox.warning(self, "Invalid input", str(e))
 
     def get_coordinates(self):
         """Return the entered (x, y) coordinates."""

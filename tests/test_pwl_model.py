@@ -446,6 +446,22 @@ class TestBugFixes(unittest.TestCase):
                 sciparse(bad)
 
 
+class TestInputEdgeCases(unittest.TestCase):
+    def test_sciparse_rejects_overflow(self):
+        for text in ("1e999", "-1e999", "1e308T"):
+            with self.assertRaises(ValueError, msg=text):
+                sciparse(text)
+
+    def test_import_accepts_utf8_byte_order_mark(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "bom.csv")
+            with open(path, "w", encoding="utf-8-sig") as f:
+                f.write("0,1\n1,2\n")
+            waveform = PWLWaveform()
+            waveform.import_waveform(path)
+        self.assertEqual((waveform.node_x, waveform.node_y), ([0.0, 1.0], [1.0, 2.0]))
+
+
 class TestExport(unittest.TestCase):
     def roundtrip(self, xs, ys, use_multipliers=True):
         w = PWLWaveform()

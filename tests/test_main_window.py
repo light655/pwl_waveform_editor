@@ -10,11 +10,11 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from PySide6.QtCore import Qt, QEvent, QPoint, QPointF
 from PySide6.QtGui import QMouseEvent
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QDialog
 import pyqtgraph as pg
 
 from core.pwl_model import sciformat, sciprint
-from ui.main_window import MainWindow
+from ui.main_window import AddPointDialog, MainWindow, MovePointDialog
 
 _app = QApplication.instance() or QApplication([])
 
@@ -177,6 +177,74 @@ class TestCoordinateBox(unittest.TestCase):
         w.unit_checkbox.setChecked(False)
         w.select_point(1)
         self.assertEqual(w.coord_box.text(), "X: 100n, Y: 10m")
+
+
+class TestErrorReporting(unittest.TestCase):
+    """Problems the user must see in a dialog, not only on the console."""
+
+    def test_failed_export_shows_a_warning(self):
+        w = MainWindow()
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "no_such_folder", "x.csv")
+            with mock.patch("ui.main_window.QFileDialog.getSaveFileName", return_value=(path, "")), \
+                    mock.patch("ui.main_window.QMessageBox.warning") as warning:
+                w.export_waveform()
+        warning.assert_called_once()
+
+    def test_bad_input_shows_a_warning_and_keeps_the_dialog_open(self):
+        for dialog_class in (AddPointDialog, MovePointDialog):
+            dialog = dialog_class(MainWindow())
+            dialog.x_input.setText("abc")
+            dialog.y_input.setText("1")
+            with mock.patch("ui.main_window.QMessageBox.warning") as warning:
+                dialog.on_accept()
+            warning.assert_called_once()
+            self.assertNotEqual(dialog.result(), QDialog.Accepted)
+
+    def test_last_point_cannot_be_removed(self):
+        w = MainWindow()
+        with mock.patch("ui.main_window.QMessageBox.warning") as warning:
+            w.remove_selected_point()
+        warning.assert_called_once()
+        self.assertEqual(w.waveform.node_x, [0.0])
+
+    def test_other_points_can_still_be_removed(self):
+        w = MainWindow()
+        w.waveform.add_point(1.0, 1.0)
+        w.redraw_all()
+        w.remove_selected_point()
+        self.assertEqual(w.waveform.node_x, [1.0])
+
+
+class TestImportFitsView(unittest.TestCase):
+    def assert_fits(self, xs, ys):
+        w = MainWindow()
+        w.show()
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "a.csv")
+            with open(path, "w") as f:
+                f.writelines(f"{x},{y}\n" for x, y in zip(xs, ys))
+            with mock.patch("ui.main_window.QFileDialog.getOpenFileName", return_value=(path, "")):
+                w.import_waveform()
+        _app.processEvents()
+        (x0, x1), (y0, y1) = w.plot_item.vb.viewRange()
+        self.assertTrue(x0 <= min(xs) and max(xs) <= x1, (x0, x1))
+        self.assertTrue(y0 <= min(ys) and max(ys) <= y1, (y0, y1))
+        if len(xs) > 1:    # the data fills most of the view, not a sliver of it
+            self.assertGreater((max(xs) - min(xs)) / (x1 - x0), 0.5)
+        w.close()
+
+    def test_short_timescale(self):
+        self.assert_fits([0, 1e-7, 2e-7], [0, 5, 0])
+
+    def test_long_timescale_and_large_values(self):
+        self.assert_fits([0, 500, 1000], [-300, 300, 0])
+
+    def test_flat_waveform(self):
+        self.assert_fits([0, 1e-9], [3.3, 3.3])
+
+    def test_single_point(self):
+        self.assert_fits([1e-6], [12])
 
 
 class _StubMouseEvent:
