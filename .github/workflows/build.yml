@@ -18,6 +18,8 @@ jobs:
             platform: linux_x86_64
           - os: windows-2022
             platform: windows_x86_64
+            # No console window on double-click; -v still prints when run from a terminal.
+            nuitka_options: --windows-console-mode=attach
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -54,6 +56,7 @@ jobs:
         run: >
           python -m nuitka main.py --standalone --assume-yes-for-downloads
           --enable-plugins=pyside6 --include-qt-plugins=sensible,platforms
+          ${{ matrix.nuitka_options }}
 
       - name: Zip the package
         id: zip
@@ -73,7 +76,6 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.zip.outputs.name }}
           path: ${{ steps.zip.outputs.name }}.zip
+          archive: false   # upload our zip as it is, not wrapped in another one
           if-no-files-found: error
-          compression-level: 0   # already zipped
