@@ -1,0 +1,4 @@
+# For running from source. The release builds use requirements-build.txt.
+# Only PySide6 6.11.2 with pyqtgraph 0.14.0 has been tested.
+PySide6>=6.9,<7
+pyqtgraph>=0.14,<0.15
